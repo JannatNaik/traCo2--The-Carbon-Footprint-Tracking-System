@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Users, Cpu, Activity, Sliders, Award, LogOut, ShieldCheck } from 'lucide-react';
+import { LayoutDashboard, Users, Cpu, Activity, Sliders, Award, Newspaper, LogOut, ShieldCheck } from 'lucide-react';
 
 const navItems = [
   { to: '/admin/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
@@ -8,6 +8,7 @@ const navItems = [
   { to: '/admin/sensor-data', icon: Activity, label: 'Sensor Data' },
   { to: '/admin/carbon-factors', icon: Sliders, label: 'Carbon Factors' },
   { to: '/admin/rewards', icon: Award, label: 'Rewards' },
+  { to: '/admin/green-content', icon: Newspaper, label: 'Green Content' },
 ];
 
 export default function AdminLayout({ children }) {

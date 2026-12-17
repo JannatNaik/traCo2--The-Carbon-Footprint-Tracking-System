@@ -11,7 +11,7 @@ router.post('/login', async (req, res) => {
     const { email, password } = req.body;
     if (!email || !password) return res.status(400).json({ error: 'Email and password required' });
 
-    const admin = db.prepare('SELECT * FROM admins WHERE email = ?').get(email);
+    const admin = await db.findOne('admins', 'email', email);
     if (!admin) return res.status(401).json({ error: 'Invalid credentials' });
 
     const valid = await bcrypt.compare(password, admin.password_hash);

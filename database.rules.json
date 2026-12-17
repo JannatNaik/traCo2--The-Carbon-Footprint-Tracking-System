@@ -1,0 +1,48 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "users": {
+      ".indexOn": ["email", "is_active"]
+    },
+    "admins": {
+      ".indexOn": ["email"]
+    },
+    "organizations": {
+      ".indexOn": ["user_id"]
+    },
+    "operational_details": {
+      ".indexOn": ["org_id"]
+    },
+    "sustainability_profiles": {
+      ".indexOn": ["org_id"]
+    },
+    "facilities": {
+      ".indexOn": ["org_id"]
+    },
+    "devices": {
+      ".indexOn": ["user_id", "device_code"]
+    },
+    "emission_records": {
+      ".indexOn": ["user_id", "source", "category", "facility_id"]
+    },
+    "emission_audit_log": {
+      ".indexOn": ["record_id", "user_id"]
+    },
+    "iot_readings": {
+      ".indexOn": ["user_id", "device_id"]
+    },
+    "carbon_factors": {
+      ".indexOn": ["category"]
+    },
+    "user_badges": {
+      ".indexOn": ["user_id"]
+    },
+    "user_challenges": {
+      ".indexOn": ["user_id"]
+    },
+    "password_reset_tokens": {
+      ".indexOn": ["token"]
+    }
+  }
+}

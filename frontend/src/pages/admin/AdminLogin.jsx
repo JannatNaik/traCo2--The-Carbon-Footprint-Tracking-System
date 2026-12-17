@@ -19,7 +19,7 @@ export default function AdminLogin() {
       localStorage.setItem('adminUser', JSON.stringify(data.admin));
       navigate('/admin/dashboard');
     } catch (err) {
-      setError(err.response?.data?.error || 'Login failed');
+      setError(err.userMessage || err.response?.data?.error || 'Login failed');
     } finally { setLoading(false); }
   };
 

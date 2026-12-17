@@ -1,8 +1,22 @@
 import client from './client';
+
 export const logElectricity = (data) => client.post('/api/emissions/electricity', data);
 export const uploadBill = (formData) => client.post('/api/emissions/electricity/upload', formData, { headers: { 'Content-Type': 'multipart/form-data' } });
 export const logTransport = (data) => client.post('/api/emissions/transport', data);
 export const logFood = (data) => client.post('/api/emissions/food', data);
 export const logWaste = (data) => client.post('/api/emissions/waste', data);
 export const logWater = (data) => client.post('/api/emissions/water', data);
+export const logFuel = (data) => client.post('/api/emissions/fuel', data);
+export const logVehicle = (data) => client.post('/api/emissions/vehicle', data);
+export const logManufacturing = (data) => client.post('/api/emissions/manufacturing', data);
+export const logPurchasedGoods = (data) => client.post('/api/emissions/purchased-goods', data);
+export const logRenewable = (data) => client.post('/api/emissions/renewable', data);
 export const getEmissions = (params) => client.get('/api/emissions', { params });
+export const updateEmission = (id, data) => client.put(`/api/emissions/${id}`, data);
+export const getEmissionHistory = (id) => client.get(`/api/emissions/${id}/history`);
+export const getWarnings = () => client.get('/api/emissions/warnings');
+export const getDuplicates = () => client.get('/api/emissions/duplicates');
+export const ingestIotData = (data) => client.post('/api/device/data', data);
+export const getIotReadings = (params) => client.get('/api/device/readings', { params });
+export const getEmissionFactors = () => client.get('/api/emission-factors');
+export const getEmissionFactorsGrouped = () => client.get('/api/emission-factors/grouped');

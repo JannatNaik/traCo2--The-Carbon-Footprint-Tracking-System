@@ -1,11 +1,12 @@
+const defaultDb = require('../db');
+
 /**
- * Calculate CO2e from a carbon_factors DB lookup.
+ * Calculate CO2e from a carbon_factors lookup in Firebase RTDB.
  * NEVER hardcode factor values here — always query the DB.
  */
-function calculateCO2e(category, sourceType, value, db) {
-  const row = db.prepare(
-    'SELECT factor_value FROM carbon_factors WHERE category = ? AND fuel_or_source_type = ?'
-  ).get(category, sourceType);
+async function calculateCO2e(category, sourceType, value, database = defaultDb) {
+  const factors = await database.findMany('carbon_factors', 'category', category);
+  const row = factors.find((f) => f.fuel_or_source_type === sourceType);
 
   if (!row) {
     throw new Error(`No carbon factor found for category='${category}' source='${sourceType}'`);

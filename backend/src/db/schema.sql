@@ -36,12 +36,18 @@ CREATE TABLE IF NOT EXISTS devices (
 CREATE TABLE IF NOT EXISTS emission_records (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL,
-  category TEXT NOT NULL CHECK(category IN ('electricity','transport','food','waste','water')),
-  source TEXT NOT NULL DEFAULT 'manual' CHECK(source IN ('manual','hardware')),
+  category TEXT NOT NULL CHECK(category IN ('electricity','transport','food','waste','water','fuel','vehicle','manufacturing','purchased_goods','renewable_electricity')),
+  source TEXT NOT NULL DEFAULT 'manual' CHECK(source IN ('manual','hardware','iot')),
   value REAL NOT NULL,
   unit TEXT NOT NULL,
   co2e_kg REAL NOT NULL,
   recorded_at TEXT NOT NULL DEFAULT (datetime('now')),
+  scope TEXT,
+  sub_category TEXT,
+  facility_id INTEGER,
+  emission_factor_id INTEGER,
+  notes TEXT,
+  updated_at TEXT,
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 

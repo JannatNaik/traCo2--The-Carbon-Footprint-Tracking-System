@@ -1,17 +1,31 @@
 const express = require('express');
 const db = require('../../db');
 const { verifyAdmin } = require('../../middleware/auth');
+
 const router = express.Router();
 
-router.get('/', verifyAdmin, (req, res) => {
+router.get('/', verifyAdmin, async (req, res) => {
   try {
-    const totalUsers = db.prepare('SELECT COUNT(*) as cnt FROM users').get().cnt;
-    const activeUsers = db.prepare('SELECT COUNT(*) as cnt FROM users WHERE is_active = 1').get().cnt;
-    const totalDevices = db.prepare('SELECT COUNT(*) as cnt FROM devices').get().cnt;
-    const activeDevices = db.prepare("SELECT COUNT(*) as cnt FROM devices WHERE status = 'active'").get().cnt;
-    const totalCo2e = db.prepare('SELECT COALESCE(SUM(co2e_kg), 0) as total FROM emission_records').get().total;
-    const manualCo2e = db.prepare("SELECT COALESCE(SUM(co2e_kg), 0) as total FROM emission_records WHERE source = 'manual'").get().total;
-    const hardwareCo2e = db.prepare("SELECT COALESCE(SUM(co2e_kg), 0) as total FROM emission_records WHERE source = 'hardware'").get().total;
+    const [users, devices, records] = await Promise.all([
+      db.getAll('users'),
+      db.getAll('devices'),
+      db.getAll('emission_records'),
+    ]);
+
+    const totalUsers = users.length;
+    const activeUsers = users.filter((u) => u.is_active === 1).length;
+    const totalDevices = devices.length;
+    const activeDevices = devices.filter((d) => d.status === 'active').length;
+
+    let totalCo2e = 0;
+    let manualCo2e = 0;
+    let hardwareCo2e = 0;
+    for (const r of records) {
+      const v = Number(r.co2e_kg || 0);
+      totalCo2e += v;
+      if (r.source === 'manual') manualCo2e += v;
+      if (r.source === 'hardware') hardwareCo2e += v;
+    }
 
     res.json({
       users: { total: totalUsers, active: activeUsers },
@@ -19,8 +33,8 @@ router.get('/', verifyAdmin, (req, res) => {
       emissions: {
         total_co2e: parseFloat(totalCo2e.toFixed(2)),
         manual_co2e: parseFloat(manualCo2e.toFixed(2)),
-        hardware_co2e: parseFloat(hardwareCo2e.toFixed(2))
-      }
+        hardware_co2e: parseFloat(hardwareCo2e.toFixed(2)),
+      },
     });
   } catch (err) {
     res.status(500).json({ error: 'Failed to load admin dashboard' });

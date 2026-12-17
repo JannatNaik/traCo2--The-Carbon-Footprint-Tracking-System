@@ -1,10 +1,19 @@
 import axios from 'axios';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+// Use the Vite proxy in local development (empty base URL) and VITE_API_URL in deployed environments.
+export const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
+
+export function resolveApiUrl(path = '') {
+  if (!path) return API_URL;
+  if (/^https?:\/\//i.test(path)) return path;
+  const cleanPath = path.startsWith('/') ? path : `/${path}`;
+  return API_URL ? `${API_URL}${cleanPath}` : cleanPath;
+}
 
 const client = axios.create({
   baseURL: API_URL,
   withCredentials: true,
+  timeout: 15000,
 });
 
 // Attach access token
@@ -14,24 +23,38 @@ client.interceptors.request.use((config) => {
   return config;
 });
 
-// Auto-refresh on 401
+// Auto-refresh on 401 and surface clear API unreachable errors
 let isRefreshing = false;
 let failedQueue = [];
 
 const processQueue = (error, token = null) => {
-  failedQueue.forEach(prom => error ? prom.reject(error) : prom.resolve(token));
+  failedQueue.forEach((prom) => (error ? prom.reject(error) : prom.resolve(token)));
   failedQueue = [];
 };
 
 client.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('traco2:api-status', { detail: { reachable: true } }));
+    }
+    return response;
+  },
   async (error) => {
+    if (!error.response) {
+      const msg = 'Unable to reach the TraCO2 API server. Please check your connection or backend service.';
+      error.userMessage = msg;
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('traco2:api-status', { detail: { reachable: false, message: msg } }));
+      }
+      return Promise.reject(error);
+    }
+
     const originalRequest = error.config;
-    if (error.response?.status === 401 && !originalRequest._retry) {
+    if (error.response?.status === 401 && originalRequest && !originalRequest._retry) {
       if (isRefreshing) {
         return new Promise((resolve, reject) => {
           failedQueue.push({ resolve, reject });
-        }).then(token => {
+        }).then((token) => {
           originalRequest.headers.Authorization = `Bearer ${token}`;
           return client(originalRequest);
         });
@@ -47,7 +70,7 @@ client.interceptors.response.use(
       } catch (err) {
         processQueue(err, null);
         localStorage.removeItem('accessToken');
-        window.location.href = '/login';
+        localStorage.removeItem('user');
         return Promise.reject(err);
       } finally {
         isRefreshing = false;

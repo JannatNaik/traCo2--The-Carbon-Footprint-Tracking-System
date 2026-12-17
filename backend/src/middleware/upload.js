@@ -1,48 +1,66 @@
 const multer = require('multer');
 const path = require('path');
-const fs = require('fs');
 
-const UPLOAD_DIR = process.env.UPLOAD_DIR || './uploads';
-if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+const storage = multer.memoryStorage();
 
-const avatarStorage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    const dir = path.join(UPLOAD_DIR, 'avatars');
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    cb(null, dir);
-  },
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname);
-    cb(null, `user_${req.user.id}_${Date.now()}${ext}`);
+const imageExtensionFilter = (req, file, cb) => {
+  const ext = path.extname(file.originalname || '').toLowerCase();
+  const mime = String(file.mimetype || '').toLowerCase();
+  if (ext === '.svg' || mime.includes('svg')) {
+    return cb(new Error('SVG uploads are not allowed'), false);
   }
-});
-
-const billStorage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    const dir = path.join(UPLOAD_DIR, 'bills');
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    cb(null, dir);
-  },
-  filename: (req, file, cb) => {
-    cb(null, `bill_${req.user.id}_${Date.now()}.pdf`);
-  }
-});
-
-const imageFilter = (req, file, cb) => {
-  if (!file.mimetype.startsWith('image/')) {
-    return cb(new Error('Only image files allowed'), false);
+  if (!['.png', '.jpg', '.jpeg', '.webp', '.gif'].includes(ext) || !mime.startsWith('image/')) {
+    return cb(new Error('Only PNG, JPEG, WebP, or GIF image files allowed'), false);
   }
   cb(null, true);
 };
 
 const pdfFilter = (req, file, cb) => {
-  if (file.mimetype !== 'application/pdf') {
+  const ext = path.extname(file.originalname || '').toLowerCase();
+  if (ext !== '.pdf' || file.mimetype !== 'application/pdf') {
     return cb(new Error('Only PDF files allowed'), false);
   }
   cb(null, true);
 };
 
-const uploadAvatar = multer({ storage: avatarStorage, fileFilter: imageFilter, limits: { fileSize: 2 * 1024 * 1024 } });
-const uploadBill = multer({ storage: billStorage, fileFilter: pdfFilter, limits: { fileSize: 10 * 1024 * 1024 } });
+const evidenceFilter = (req, file, cb) => {
+  const ext = path.extname(file.originalname || '').toLowerCase();
+  const mime = String(file.mimetype || '').toLowerCase();
+  if (ext === '.svg' || mime.includes('svg')) {
+    return cb(new Error('SVG uploads are not allowed'), false);
+  }
+  const allowedMimes = [
+    'application/pdf',
+    'text/csv',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/vnd.ms-excel',
+  ];
+  const allowedExts = ['.pdf', '.png', '.jpg', '.jpeg', '.webp', '.gif', '.csv', '.xlsx'];
+  if (allowedExts.includes(ext) && (mime.startsWith('image/') || allowedMimes.includes(mime))) {
+    return cb(null, true);
+  }
+  cb(new Error('Only PDF, PNG, JPEG, WebP, GIF, CSV, or XLSX files allowed as evidence'), false);
+};
 
-module.exports = { uploadAvatar, uploadBill };
+const uploadAvatar = multer({ storage, fileFilter: imageExtensionFilter, limits: { fileSize: 2 * 1024 * 1024 } });
+const uploadBill = multer({ storage, fileFilter: pdfFilter, limits: { fileSize: 10 * 1024 * 1024 } });
+const uploadLogo = multer({ storage, fileFilter: imageExtensionFilter, limits: { fileSize: 2 * 1024 * 1024 } });
+const uploadProjectEvidence = multer({ storage, fileFilter: evidenceFilter, limits: { fileSize: 10 * 1024 * 1024 } });
+const uploadGreenImage = multer({ storage, fileFilter: imageExtensionFilter, limits: { fileSize: 5 * 1024 * 1024 } });
+const uploadRegistration = multer({
+  storage,
+  fileFilter: imageExtensionFilter,
+  limits: { fileSize: 2 * 1024 * 1024 },
+}).fields([
+  { name: 'profilePicture', maxCount: 1 },
+  { name: 'companyLogo', maxCount: 1 },
+]);
+
+module.exports = {
+  uploadAvatar,
+  uploadBill,
+  uploadLogo,
+  uploadRegistration,
+  uploadProjectEvidence,
+  uploadGreenImage,
+};

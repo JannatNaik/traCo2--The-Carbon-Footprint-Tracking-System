@@ -10,6 +10,10 @@ node_modules/
 **/.env.*
 !**/.env.example
 
+# Firebase service account credentials
+**/serviceAccountKey.json
+**/*firebase-adminsdk*.json
+
 # Build outputs
 dist/
 **/dist/
@@ -42,6 +46,7 @@ yarn-error.log*
 *.mp4
 *.mov
 *.avi
+cloudflared.exe
 
 # OS generated files
 .DS_Store

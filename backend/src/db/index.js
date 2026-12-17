@@ -1,83 +1,206 @@
+const { getRtdb, isMockRtdb } = require('./firebase');
+
 /**
- * SQLite database singleton using Node.js built-in node:sqlite (Node v22.5+).
- * API mirrors better-sqlite3: .prepare(sql).get(...), .all(...), .run(...), .exec(sql)
- * so all route files remain unchanged.
+ * Normalizes numeric IDs so RTDB queries (which are type-strict) match consistently.
  */
-const { DatabaseSync } = require('node:sqlite');
-const path = require('path');
-const fs = require('fs');
-require('dotenv').config({ path: path.join(__dirname, '../../.env') });
-
-const DB_PATH = process.env.DB_PATH || './data/traco2.db';
-const dbDir = path.dirname(path.resolve(DB_PATH));
-
-if (!fs.existsSync(dbDir)) {
-  fs.mkdirSync(dbDir, { recursive: true });
+function normalizeId(id) {
+  if (id === null || id === undefined) return id;
+  const str = String(id).trim();
+  if (/^\d+$/.test(str)) return Number(str);
+  return id;
 }
 
-const _db = new DatabaseSync(path.resolve(DB_PATH));
-
-// Enable WAL mode and foreign keys
-_db.exec("PRAGMA journal_mode = WAL");
-_db.exec("PRAGMA foreign_keys = ON");
-
-// Run schema on first boot
-const schemaPath = path.join(__dirname, 'schema.sql');
-const schema = fs.readFileSync(schemaPath, 'utf8');
-_db.exec(schema);
+/**
+ * Converts a Firebase RTDB snapshot value (which may be a sparse array or map)
+ * into a clean array of non-null objects.
+ */
+function snapshotToArray(val) {
+  if (!val) return [];
+  if (Array.isArray(val)) {
+    return val.filter((item) => item !== null && item !== undefined);
+  }
+  return Object.values(val).filter((item) => item !== null && item !== undefined);
+}
 
 /**
- * Thin wrapper that adapts node:sqlite StatementSync to the better-sqlite3
- * interface used throughout the codebase (.get, .all, .run, transaction).
+ * Strips undefined values from an object before writing to Firebase RTDB
+ * (RTDB rejects `undefined` property values).
  */
-class Statement {
-  constructor(stmt) {
-    this._stmt = stmt;
+function sanitizeRecord(obj) {
+  const clean = {};
+  for (const [k, v] of Object.entries(obj || {})) {
+    if (v !== undefined) {
+      clean[k] = v;
+    }
   }
-
-  get(...args) {
-    this._stmt.setReadBigInts(false);
-    const rows = this._stmt.all(...args);
-    return rows.length > 0 ? rows[0] : undefined;
-  }
-
-  all(...args) {
-    this._stmt.setReadBigInts(false);
-    return this._stmt.all(...args);
-  }
-
-  run(...args) {
-    const result = this._stmt.run(...args);
-    return {
-      changes: result.changes,
-      lastInsertRowid: Number(result.lastInsertRowid)
-    };
-  }
+  return clean;
 }
 
 const db = {
-  prepare(sql) {
-    return new Statement(_db.prepare(sql));
+  get isMock() {
+    return isMockRtdb();
   },
-  exec(sql) {
-    return _db.exec(sql);
+
+  ref(path = '') {
+    return getRtdb().ref(path);
   },
+
   /**
-   * Mimics better-sqlite3 transaction() — wraps a function in BEGIN/COMMIT.
+   * Atomically generates the next integer ID for a collection in RTDB.
    */
-  transaction(fn) {
-    return (...args) => {
-      _db.exec('BEGIN');
-      try {
-        const result = fn(...args);
-        _db.exec('COMMIT');
-        return result;
-      } catch (err) {
-        _db.exec('ROLLBACK');
-        throw err;
+  async nextId(collection) {
+    const counterRef = getRtdb().ref(`_counters/${collection}`);
+    const result = await counterRef.transaction((current) => (current || 0) + 1);
+    return result.snapshot.val();
+  },
+
+  /**
+   * Fetches all records in a collection.
+   */
+  async getAll(collection) {
+    const snap = await getRtdb().ref(collection).once('value');
+    return snapshotToArray(snap.val());
+  },
+
+  /**
+   * Fetches a single record by its integer or string key.
+   */
+  async getById(collection, id) {
+    if (id === null || id === undefined || id === '') return null;
+    const snap = await getRtdb().ref(`${collection}/${id}`).once('value');
+    return snap.val() || null;
+  },
+
+  /**
+   * Alias for reading a keyed entry (e.g. user_profile/<userId>, user_badges/<uid>_<bid>).
+   */
+  async getByKey(collection, key) {
+    return this.getById(collection, key);
+  },
+
+  /**
+   * Inserts a new record with an auto-incremented integer `id`.
+   */
+  async insert(collection, data) {
+    const id = await this.nextId(collection);
+    const record = sanitizeRecord({ ...data, id });
+    await getRtdb().ref(`${collection}/${id}`).set(record);
+    return record;
+  },
+
+  /**
+   * Writes/overwrites a record at an explicit key (e.g. composite key or 1:1 user_id key).
+   */
+  async setByKey(collection, key, data) {
+    const record = sanitizeRecord(data);
+    await getRtdb().ref(`${collection}/${key}`).set(record);
+    return record;
+  },
+
+  /**
+   * Updates an existing record by ID and returns the updated record (or null if missing).
+   */
+  async update(collection, id, patch) {
+    const existing = await this.getById(collection, id);
+    if (!existing) return null;
+    const cleanPatch = sanitizeRecord(patch);
+    await getRtdb().ref(`${collection}/${id}`).update(cleanPatch);
+    return { ...existing, ...cleanPatch };
+  },
+
+  /**
+   * Upserts a keyed record (merges with existing fields if present).
+   */
+  async upsertByKey(collection, key, data) {
+    const clean = sanitizeRecord(data);
+    await getRtdb().ref(`${collection}/${key}`).update(clean);
+    return this.getById(collection, key);
+  },
+
+  /**
+   * Removes a record by ID/key. Returns true if it existed.
+   */
+  async remove(collection, id) {
+    const existing = await this.getById(collection, id);
+    if (!existing) return false;
+    await getRtdb().ref(`${collection}/${id}`).remove();
+    return true;
+  },
+
+  /**
+   * Finds the first record matching either a field/value pair or a predicate function.
+   */
+  async findOne(collection, fieldOrPredicate, value) {
+    if (typeof fieldOrPredicate === 'function') {
+      const all = await this.getAll(collection);
+      return all.find(fieldOrPredicate) || null;
+    }
+    const snap = await getRtdb()
+      .ref(collection)
+      .orderByChild(fieldOrPredicate)
+      .equalTo(value)
+      .limitToFirst(1)
+      .once('value');
+    const items = snapshotToArray(snap.val());
+    return items[0] || null;
+  },
+
+  /**
+   * Finds all records matching either a field/value pair or a predicate function.
+   */
+  async findMany(collection, fieldOrPredicate, value) {
+    if (typeof fieldOrPredicate === 'function') {
+      const all = await this.getAll(collection);
+      return all.filter(fieldOrPredicate);
+    }
+    const snap = await getRtdb()
+      .ref(collection)
+      .orderByChild(fieldOrPredicate)
+      .equalTo(value)
+      .once('value');
+    return snapshotToArray(snap.val());
+  },
+
+  /**
+   * Removes all records in a collection matching a field/value pair using a multi-path update.
+   */
+  async removeByField(collection, field, value) {
+    const snap = await getRtdb()
+      .ref(collection)
+      .orderByChild(field)
+      .equalTo(value)
+      .once('value');
+    const raw = snap.val();
+    if (!raw) return 0;
+
+    const updates = {};
+    let count = 0;
+    for (const [k, v] of Object.entries(raw)) {
+      if (v !== null && v !== undefined) {
+        updates[k] = null;
+        count += 1;
       }
-    };
-  }
+    }
+    if (count > 0) {
+      await getRtdb().ref(collection).update(updates);
+    }
+    return count;
+  },
+
+  /**
+   * Clears all collections in mock mode (used in test setup/teardown).
+   */
+  async clearAllMock() {
+    const rtdb = getRtdb();
+    if (rtdb._isMock) {
+      rtdb.ref('').clearAll();
+    }
+  },
 };
 
-module.exports = db;
+module.exports = {
+  ...db,
+  normalizeId,
+  snapshotToArray,
+  sanitizeRecord,
+};

@@ -6,6 +6,10 @@ node_modules/
 .env.*
 !.env.example
 
+# Firebase service account credentials
+serviceAccountKey.json
+*firebase-adminsdk*.json
+
 # SQLite Database files
 data/
 *.db

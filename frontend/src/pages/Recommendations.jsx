@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import client from '../api/client';
 import LoadingSpinner from '../components/LoadingSpinner';
-import { TrendingUp, TrendingDown, Lightbulb, Leaf } from 'lucide-react';
+import { TrendingUp, TrendingDown, Lightbulb, Leaf, Sparkles } from 'lucide-react';
 
 const CATEGORY_COLORS = { electricity: '#f59e0b', transport: '#3b82f6', food: '#22c55e', waste: '#8b5cf6', water: '#06b6d4' };
 const CATEGORY_EMOJIS = { electricity: '⚡', transport: '🚗', food: '🥗', waste: '🗑️', water: '💧' };
@@ -16,6 +17,18 @@ export default function Recommendations() {
 
   return (
     <div>
+      <div className="mb-6 bg-primary-50 border border-primary-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <Sparkles className="text-primary-600 flex-shrink-0" size={20} />
+          <div>
+            <p className="text-sm font-semibold text-primary-900">Try the Dedicated AI Sustainability Assistant</p>
+            <p className="text-xs text-primary-700">Get MoM analysis, anomaly detection, what-if scenarios, Q&amp;A, and trackable recommendations.</p>
+          </div>
+        </div>
+        <Link to="/assistant" className="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white text-xs font-semibold rounded-lg text-center">
+          Open AI Assistant
+        </Link>
+      </div>
       <h1 className="text-2xl font-bold text-gray-900 mb-2">Insights & Recommendations</h1>
       <p className="text-gray-500 text-sm mb-8">Based on your last 30 days vs previous 30 days</p>
 
